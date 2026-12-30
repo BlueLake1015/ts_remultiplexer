@@ -1,0 +1,25 @@
+[Unit]
+Description=MPEG-2 transport stream remultiplexer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/tsremuxd --data /var/lib/tsremux
+Restart=always
+RestartSec=2
+DynamicUser=yes
+StateDirectory=tsremux
+StateDirectoryMode=0700
+LimitNOFILE=65536
+LimitRTPRIO=50
+# Real-time threads for the output, large receive buffers, ports below 1024.
+AmbientCapabilities=CAP_SYS_NICE CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_SYS_NICE CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,21 @@
+{
+  "version": 3,
+  "configurePresets": [
+    { "name": "release", "displayName": "Release (Ninja)", "generator": "Ninja", "binaryDir": "${sourceDir}/build", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
+    { "name": "debug", "displayName": "Debug (Ninja)", "generator": "Ninja", "binaryDir": "${sourceDir}/build-debug", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
+    { "name": "asan", "displayName": "Address and undefined behaviour sanitizers", "generator": "Ninja", "binaryDir": "${sourceDir}/build-asan", "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "TSR_SANITIZE": "ON", "TSR_BUILD_DESKTOP": "OFF" } },
+    { "name": "vs2022", "displayName": "Visual Studio 2022, x64", "generator": "Visual Studio 17 2022", "architecture": "x64", "binaryDir": "${sourceDir}/build-vs2022",
+      "cacheVariables": { "CMAKE_PREFIX_PATH": "C:/Qt/6.8.3/msvc2022_64" }, "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
+    { "name": "vs2026", "displayName": "Visual Studio 2026, x64 (CMake 4.2 or later)", "generator": "Visual Studio 18 2026", "architecture": "x64", "binaryDir": "${sourceDir}/build-vs2026",
+      "cacheVariables": { "CMAKE_PREFIX_PATH": "C:/Qt/6.8.3/msvc2022_64" }, "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" } }
+  ],
+  "buildPresets": [
+    { "name": "release", "configurePreset": "release" },
+    { "name": "debug", "configurePreset": "debug" },
+    { "name": "asan", "configurePreset": "asan" },
+    { "name": "vs2022", "configurePreset": "vs2022", "configuration": "Release" },
+    { "name": "vs2022-debug", "configurePreset": "vs2022", "configuration": "Debug" },
+    { "name": "vs2026", "configurePreset": "vs2026", "configuration": "Release" },
+    { "name": "vs2026-debug", "configurePreset": "vs2026", "configuration": "Debug" }
+  ]
+}

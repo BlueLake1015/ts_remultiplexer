@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=TS Remultiplexer
+Comment=Remultiplexes MPEG-2 transport streams
+Exec=tsremux-desktop
+Icon=tsremux
+Categories=AudioVideo;Video;Network;

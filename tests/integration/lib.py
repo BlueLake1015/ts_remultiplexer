@@ -1,0 +1,268 @@
+"""Helpers of the integration tests: an engine of its own for each test, signal
+sources from FFmpeg, and an independent opinion from TSDuck and FFprobe."""
+import json, os, shutil, signal, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+WIN = sys.platform == 'win32'
+BIN = os.environ.get('TSREMUXD', os.path.join(ROOT, 'build', 'bin', 'tsremuxd'))
+MEDIA = os.environ.get('TSR_MEDIA', os.path.join(tempfile.gettempdir(), 'tsremux-media'))
+_lock = threading.Lock()
+_next = [int(os.environ.get('TSR_PORT_BASE', '24000'))]
+
+
+def tool_env():
+    env = dict(os.environ)
+    t = os.environ.get('TSDUCK')  # unpacked package, when TSDuck is not installed
+    if t:
+        env['LD_LIBRARY_PATH'] = t + '/lib'
+        env['TSPLUGINS_PATH'] = t + '/lib/tsduck'
+        env['PATH'] = t + '/bin:' + env['PATH']
+    return env
+
+
+def have_tsduck():
+    return shutil.which('tsp', path=tool_env()['PATH']) is not None
+
+
+class Fail(Exception):
+    pass
+
+
+def check(cond, text, *more):
+    if not cond:
+        raise Fail(text + ''.join(' ' + str(m)[:600] for m in more))
+
+
+def make_media():
+    """Two streams of 60 s: one service, and three services with other codecs."""
+    os.makedirs(MEDIA, exist_ok=True)
+    ff = ['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y']
+    jobs = {
+        'spts.ts': ['-f', 'lavfi', '-i', 'testsrc2=s=720x576:r=25', '-f', 'lavfi', '-i', 'sine=f=440:r=48000', '-t', '60', '-c:v', 'libx264', '-preset', 'ultrafast',
+                    '-b:v', '2M', '-maxrate', '2M', '-bufsize', '1M', '-g', '25', '-bf', '2', '-c:a', 'aac', '-b:a', '128k', '-metadata', 'service_name=Alpha TV',
+                    '-metadata', 'service_provider=Prov A', '-metadata:s:a', 'language=eng', '-muxrate', '3M', '-mpegts_service_id', '101',
+                    '-mpegts_pmt_start_pid', '256', '-mpegts_start_pid', '257', '-f', 'mpegts'],
+        'mpts.ts': ['-f', 'lavfi', '-i', 'testsrc2=s=720x576:r=25', '-f', 'lavfi', '-i', 'sine=f=600:r=48000', '-f', 'lavfi', '-i', 'testsrc=s=640x360:r=25', '-f', 'lavfi',
+                    '-i', 'sine=f=800:r=48000', '-f', 'lavfi', '-i', 'sine=f=300:r=48000', '-t', '60', '-map', '0:v', '-map', '1:a', '-map', '2:v', '-map', '3:a', '-map', '4:a',
+                    '-c:v:0', 'mpeg2video', '-b:v:0', '3M', '-maxrate:v:0', '3M', '-bufsize:v:0', '1.8M', '-g', '12', '-c:a:0', 'mp2', '-b:a:0', '192k',
+                    '-c:v:1', 'libx264', '-preset', 'ultrafast', '-b:v:1', '1500k', '-maxrate:v:1', '1500k', '-bufsize:v:1', '700k', '-g', '25', '-c:a:1', 'ac3', '-b:a:1', '192k',
+                    '-c:a:2', 'mp2', '-b:a:2', '128k', '-program', 'title=Multi One:program_num=1:st=0:st=1', '-program', 'title=Multi Zwei ÄÖ:program_num=2:st=2:st=3',
+                    '-program', 'title=Radio Three:program_num=3:st=4', '-muxrate', '8M', '-f', 'mpegts'],
+        'hevc.ts': ['-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=25', '-f', 'lavfi', '-i', 'sine=f=500:r=48000', '-t', '60', '-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params',
+                    'log-level=error:keyint=25', '-b:v', '1M', '-c:a', 'aac', '-b:a', '96k', '-muxrate', '2500k', '-f', 'mpegts'],
+    }
+    jobs['backup.ts'] = [*jobs['spts.ts'][:-8], '-mpegts_service_id', '9', '-mpegts_pmt_start_pid', '1000', '-mpegts_start_pid', '1010', '-f', 'mpegts']
+    ps = []
+    for name, a in jobs.items():
+        p = os.path.join(MEDIA, name)
+        if not os.path.exists(p):
+            ps.append((p, subprocess.Popen(ff + a + [p + '.part'])))
+    for p, x in ps:
+        check(x.wait() == 0, 'FFmpeg could not make', p)
+        os.rename(p + '.part', p)
+    if not os.path.exists(os.path.join(MEDIA, 'spts.mp4')):  # with the AAC configuration that RTP needs
+        subprocess.run(ff + ['-i', os.path.join(MEDIA, 'spts.ts'), '-c', 'copy', '-bsf:a', 'aac_adtstoasc', os.path.join(MEDIA, 'spts.mp4')], check=True)
+
+
+class Engine:
+    def __init__(self, name, system=None, data=None):
+        with _lock:
+            self.base = _next[0]
+            _next[0] += 100
+        self.name = name
+        self.dir = data or tempfile.mkdtemp(prefix='tsr-%s-' % name)
+        self.procs = []
+        self.log = os.path.join(self.dir, 'log')
+        self.system = {'web_bind': '127.0.0.1', 'web_port': self.port(0), 'media_bind': '127.0.0.1', 'media_port': self.port(1), 'rtsp_port': self.port(2), 'rtmp_port': self.port(3)}
+        self.system.update(system or {})
+        self.daemon = None
+        if not data:
+            subprocess.run([BIN, '-d', self.dir, '--set-password', 'admin'], input=b'integration\n', stderr=subprocess.DEVNULL, check=True)
+            with open(os.path.join(self.dir, 'config.json'), 'w') as f:
+                json.dump({'system': self.system}, f)
+        self.start()
+
+    def port(self, n):
+        return self.base + n
+
+    def path(self, n):
+        return os.path.join(self.dir, n)
+
+    def start(self):
+        self.daemon = subprocess.Popen([BIN, '-d', self.dir], stderr=open(self.log, 'ab'), stdout=subprocess.DEVNULL, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if WIN else 0)
+        self.token = None
+        for _ in range(100):
+            try:
+                self.token = self.call('POST', '/api/login', {'user': 'admin', 'password': 'integration'})['token']
+                return
+            except (OSError, Fail):
+                check(self.daemon.poll() is None, 'the engine has ended:', open(self.log, errors='replace').read()[-800:])
+                time.sleep(0.1)
+        raise Fail('no login')
+
+    def stop(self):
+        if self.daemon and self.daemon.poll() is None:
+            self.daemon.send_signal(signal.CTRL_BREAK_EVENT if WIN else signal.SIGTERM)
+            try:
+                self.daemon.wait(15)
+            except subprocess.TimeoutExpired:
+                self.daemon.kill()
+                raise Fail('the engine does not end')
+        code = self.daemon.returncode
+        check(code == 0, 'exit code', code, open(self.log, errors='replace').read()[-3000:])
+
+    def close(self, keep=False):
+        for p in self.procs:
+            if p.poll() is None:
+                p.kill()
+        for p in self.procs:
+            p.wait()
+        try:
+            self.stop()
+        finally:
+            if not keep:
+                shutil.rmtree(self.dir, ignore_errors=True)
+
+    def call(self, method, path, body=None, raw=False, status=None):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode() if body is not None else None
+        rq = urllib.request.Request('http://127.0.0.1:%d%s' % (self.system['web_port'], path), data=data, method=method)
+        if self.token:
+            rq.add_header('Authorization', 'Bearer ' + self.token)
+        try:
+            with urllib.request.urlopen(rq, timeout=30) as r:
+                b, st = r.read(), r.status
+        except urllib.error.HTTPError as e:
+            b, st = e.read(), e.code
+        if status is not None:
+            check(st == status, '%s %s: status %d instead of %d' % (method, path, st, status), b)
+        else:
+            check(st < 400, '%s %s: status %d' % (method, path, st), b)
+        return b if raw else json.loads(b)
+
+    def input(self, id, *urls, **kw):
+        src = [u if isinstance(u, dict) else {'url': u} for u in urls]
+        return self.call('POST', '/api/inputs', dict({'id': id, 'sources': src}, **kw))
+
+    def output(self, id, dest, services=None, **kw):
+        dst = [d if isinstance(d, dict) else {'url': d} for d in (dest if isinstance(dest, list) else [dest])]
+        o = {'id': id, 'destinations': dst}
+        if services is not None:
+            o['services'] = [s if isinstance(s, dict) else {'input': s} for s in services]
+        o.update(kw)
+        return self.call('POST', '/api/outputs', o)
+
+    def status(self, kind, id):
+        return self.call('GET', '/api/%s/%s/status' % (kind, id))
+
+    def run(self, cmd, **kw):
+        p = subprocess.Popen(cmd, env=tool_env(), stdin=subprocess.DEVNULL, stdout=kw.pop('stdout', subprocess.DEVNULL), stderr=kw.pop('stderr', subprocess.DEVNULL), **kw)
+        self.procs.append(p)
+        return p
+
+    def send(self, media, n):
+        """Plays a file in a loop to a UDP port, packet by packet, at its own speed."""
+        return self.run(['tsp', '-I', 'file', '--infinite', os.path.join(MEDIA, media), '-P', 'regulate', '-O', 'ip', '127.0.0.1:%d' % self.port(n)])
+
+    def wait(self, what, fn, secs=20):
+        end = time.time() + secs
+        last = None
+        while time.time() < end:
+            try:
+                last = fn()
+                if last:
+                    return last
+            except (Fail, KeyError, IndexError, OSError) as e:
+                last = e
+            time.sleep(0.2)
+        raise Fail('waited %d s for %s; log: %s' % (secs, what, open(self.log, errors='replace').read()[-700:])) from (last if isinstance(last, Exception) else None)
+
+    def wait_input(self, id, programs=1, secs=25):
+        def ok():
+            s = self.status('inputs', id)
+            return s['receiving'] and len([p for p in s['programs'] if p['streams']]) >= programs and s
+        return self.wait('input ' + id, ok, secs)
+
+
+def file_url(path):
+    return 'file://' + ('/' + path.replace('\\', '/') if WIN else path)
+
+
+def media(name):
+    return file_url(os.path.join(MEDIA, name))
+
+
+def tsp(*a, **kw):
+    r = subprocess.run(['tsp'] + list(a), env=tool_env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=kw.get('timeout', 60))
+    return r.stdout.decode(errors='replace')
+
+
+def analyze(path, *extra):
+    """TSDuck's view of a file: (stream, services by id, pids by number)."""
+    r = subprocess.run(['tsanalyze', '--normalized', path], env=tool_env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60).stdout.decode(errors='replace')
+    ts, sv, pid = {}, {}, {}
+    for l in r.splitlines():
+        kind, _, rest = l.partition(':')
+        d = {}
+        for f in rest.split(':'):
+            k, _, v = f.partition('=')
+            d[k] = v if _ else True
+        if kind == 'ts':
+            ts = d
+        elif kind == 'service':
+            d['name'] = rest.split('name=', 1)[1] if 'name=' in rest else ''
+            sv[int(d['id'])] = d
+        elif kind == 'pid':
+            pid[int(d['pid'])] = d
+    check(ts, 'tsanalyze says nothing about', path, r)
+    return ts, sv, pid
+
+
+def pcr_ok(path, bitrate, ticks=27, skip=20000):
+    """All PCRs of a constant bit rate file within so many 27 MHz ticks (27: 1 us)."""
+    o = tsp('-I', 'file', path, '-P', 'skip', str(skip), '-P', 'pcrverify', '--absolute', '--jitter-max', str(ticks), '--bitrate', str(bitrate), '-O', 'drop')
+    n = int(o.split('pcrverify: ')[-1].split(' PCR OK')[0].replace(',', '')) if ' PCR OK' in o else 0
+    check(n > 50 and ' OK, 0 with jitter' in o, 'PCR jitter:', o)
+    return n
+
+
+def scrambled(path, pid):
+    """(clear, scrambled) packets with payload of a PID."""
+    n = [0, 0]
+    for p in packets(path):
+        if ((p[1] & 31) << 8 | p[2]) == pid and p[3] & 0x10:
+            n[p[3] >> 6 != 0] += 1
+    return n
+
+
+def packets(path):
+    d = open(path, 'rb').read()
+    return (d[i:i + 188] for i in range(0, len(d) - 187, 188))
+
+
+def cc_ok(path):
+    o = tsp('-I', 'file', path, '-P', 'continuity', '-O', 'drop')
+    check('missing' not in o and 'discont' not in o.lower(), 'continuity:', o)
+
+
+def probe(url, *opts, **kw):
+    r = subprocess.run(['ffprobe', '-hide_banner', '-loglevel', 'error', *opts, '-show_entries', 'stream=codec_name,codec_type,width,height,sample_rate:format=format_name', '-of', 'json', url],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=kw.get('timeout', 40))
+    j = json.loads(r.stdout or b'{}')
+    check(j.get('streams'), 'ffprobe finds nothing at', url, r.stderr.decode(errors='replace')[-500:])
+    seen, l = set(), []
+    for s in j['streams']:
+        if s.get('codec_name') and s['codec_name'] not in seen:
+            seen.add(s['codec_name'])
+            l.append(s['codec_name'])
+    return sorted(l)
+
+
+def decode_errors(url, secs=8, *opts):
+    """Decodes a stream and returns (frames, messages about broken data)."""
+    r = subprocess.run(['ffmpeg', '-hide_banner', '-nostats', '-loglevel', 'warning', *opts, '-i', url, '-map', '0:v:0?', '-map', '0:a:0?', '-t', str(secs), '-progress', 'pipe:1', '-f', 'null', '-'],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, timeout=60)
+    frames = [int(l[6:]) for l in r.stdout.decode().splitlines() if l.startswith('frame=')]
+    # Each fault counts once. FFmpeg reads the end of a file several times for its length and
+    # each time reports the last PES, which a stopped recording cuts off.
+    bad = [l for l in dict.fromkeys(r.stderr.decode(errors='replace').splitlines()) if any(w in l for w in ('corrupt', 'damaged', 'error while', 'Invalid data', 'concealing'))]
+    return (frames[-1] if frames else 0), bad

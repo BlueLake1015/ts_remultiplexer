@@ -1,0 +1,7 @@
+add_executable(tsr_unit unit/unit.c)
+target_include_directories(tsr_unit PRIVATE ${CMAKE_SOURCE_DIR}/engine/src)
+target_link_libraries(tsr_unit PRIVATE tsremux tsr_mbedtls)
+add_test(NAME unit COMMAND tsr_unit)
+add_library(test_cipher MODULE integration/test_cipher.c)
+set_target_properties(test_cipher PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+target_include_directories(test_cipher PRIVATE ${CMAKE_SOURCE_DIR}/engine/include)

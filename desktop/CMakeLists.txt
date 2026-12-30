@@ -1,0 +1,31 @@
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_executable(tsremux-desktop WIN32
+  main.cpp backend.cpp backend.h widgets.cpp widgets.h editors.cpp editors.h mainwindow.cpp mainwindow.h selftest.cpp
+  ${CMAKE_SOURCE_DIR}/web/icon.svg)
+target_link_libraries(tsremux-desktop PRIVATE tsremux Qt6::Widgets Qt6::Network)
+if(MSVC)
+  target_compile_options(tsremux-desktop PRIVATE /W3)
+  target_sources(tsremux-desktop PRIVATE app.rc)
+  set_property(DIRECTORY ${CMAKE_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT tsremux-desktop)
+  # makes the program runnable from the build directory
+  get_target_property(qmake Qt6::qmake IMPORTED_LOCATION)
+  get_filename_component(qtbin ${qmake} DIRECTORY)
+  set(qtbin ${qtbin} PARENT_SCOPE)
+  add_custom_command(TARGET tsremux-desktop POST_BUILD
+    COMMAND ${qtbin}/windeployqt.exe --no-translations --no-opengl-sw --no-system-d3d-compiler --no-compiler-runtime $<IF:$<CONFIG:Debug>,--debug,--release> $<TARGET_FILE:tsremux-desktop>
+    COMMENT "Copying the Qt libraries" VERBATIM)
+else()
+  target_compile_options(tsremux-desktop PRIVATE -Wall -Wextra)
+endif()
+if(WIN32)
+  install(TARGETS tsremux-desktop RUNTIME DESTINATION .)
+else()
+  include(GNUInstallDirs)
+  install(TARGETS tsremux-desktop RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+if(UNIX)
+  install(FILES ${CMAKE_SOURCE_DIR}/packaging/linux/tsremux-desktop.desktop DESTINATION share/applications)
+  install(FILES ${CMAKE_SOURCE_DIR}/web/icon.svg DESTINATION share/icons/hicolor/scalable/apps RENAME tsremux.svg)
+endif()
