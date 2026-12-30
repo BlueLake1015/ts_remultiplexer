@@ -1,0 +1,77 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{CBE637F7-861A-5284-80C5-6BE3F3EF50D4}</ProjectGuid>
+    <RootNamespace>tsremux_desktop</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <!-- The compiler of the Visual Studio that opens the project: v143 in 2022, v145 in 2026 -->
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Release'">false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+    <Import Project="common.props" />
+    <Import Project="qt.props" />
+  </ImportGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(TsrRoot)engine\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalDependencies>ws2_32.lib;iphlpapi.lib;crypt32.lib;bcrypt.lib;winmm.lib;psapi.lib;advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <CustomBuild Include="..\desktop\backend.h" />
+    <CustomBuild Include="..\desktop\editors.h" />
+    <CustomBuild Include="..\desktop\mainwindow.h" />
+    <CustomBuild Include="..\desktop\widgets.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\desktop\backend.cpp" />
+    <ClCompile Include="..\desktop\editors.cpp" />
+    <ClCompile Include="..\desktop\main.cpp" />
+    <ClCompile Include="..\desktop\mainwindow.cpp" />
+    <ClCompile Include="..\desktop\selftest.cpp" />
+    <ClCompile Include="..\desktop\widgets.cpp" />
+    <ClCompile Include="$(IntDir)moc_backend.cpp" />
+    <ClCompile Include="$(IntDir)moc_editors.cpp" />
+    <ClCompile Include="$(IntDir)moc_mainwindow.cpp" />
+    <ClCompile Include="$(IntDir)moc_widgets.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="..\desktop\app.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="..\desktop\app.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="tsremux.vcxproj">
+      <Project>{11188799-A7AE-551B-961F-8145EB30F0BC}</Project>
+    </ProjectReference>
+    <ProjectReference Include="tsr_mbedtls.vcxproj">
+      <Project>{74E1C2DA-0CB3-55BC-BEEF-FEA27F05F3F0}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

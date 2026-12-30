@@ -1,0 +1,113 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{11188799-A7AE-551B-961F-8145EB30F0BC}</ProjectGuid>
+    <RootNamespace>tsremux</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <!-- The compiler of the Visual Studio that opens the project: v143 in 2022, v145 in 2026 -->
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Release'">false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+    <Import Project="common.props" />
+  </ImportGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(TsrRoot)engine\include;$(TsrRoot)third_party\mbedtls\include;$(TsrRoot)third_party;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>MBEDTLS_USER_CONFIG_FILE="mbedtls_user_config.h";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <DisableSpecificWarnings>4018;4146;4200;4244;4267;4334;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <CustomBuild Include="embed.ps1">
+      <Message>Embedding the web pages</Message>
+      <Command>powershell -NoProfile -ExecutionPolicy Bypass -File "%(FullPath)" -Dir "$(TsrRoot)web" -Out "$(IntDir)web_files.c"</Command>
+      <Outputs>$(IntDir)web_files.c</Outputs>
+      <AdditionalInputs>..\web\app.js;..\web\icon.svg;..\web\index.html;..\web\style.css;..\web\theme.js;..\web\ui.js</AdditionalInputs>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\engine\include\tsremux\cipher_module.h" />
+    <ClInclude Include="..\engine\include\tsremux\tsremux.h" />
+    <ClInclude Include="..\engine\src\base\plat.h" />
+    <ClInclude Include="..\engine\src\base\util.h" />
+    <ClInclude Include="..\engine\src\core\config.h" />
+    <ClInclude Include="..\engine\src\core\core.h" />
+    <ClInclude Include="..\engine\src\crypto\csa2.h" />
+    <ClInclude Include="..\engine\src\crypto\csa2_sbox.h" />
+    <ClInclude Include="..\engine\src\crypto\scramble.h" />
+    <ClInclude Include="..\engine\src\fmt\flv.h" />
+    <ClInclude Include="..\engine\src\fmt\mp4.h" />
+    <ClInclude Include="..\engine\src\net\fan.h" />
+    <ClInclude Include="..\engine\src\net\http.h" />
+    <ClInclude Include="..\engine\src\net\rtmp.h" />
+    <ClInclude Include="..\engine\src\net\rtp.h" />
+    <ClInclude Include="..\engine\src\net\rtsp.h" />
+    <ClInclude Include="..\engine\src\net\sock.h" />
+    <ClInclude Include="..\engine\src\ts\codec.h" />
+    <ClInclude Include="..\engine\src\ts\es.h" />
+    <ClInclude Include="..\engine\src\ts\probe.h" />
+    <ClInclude Include="..\engine\src\ts\ts.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\engine\src\base\plat.c" />
+    <ClCompile Include="..\engine\src\base\util.c" />
+    <ClCompile Include="..\engine\src\core\api.c" />
+    <ClCompile Include="..\engine\src\core\carousel.c" />
+    <ClCompile Include="..\engine\src\core\config.c" />
+    <ClCompile Include="..\engine\src\core\engine.c" />
+    <ClCompile Include="..\engine\src\core\epg.c" />
+    <ClCompile Include="..\engine\src\core\input.c" />
+    <ClCompile Include="..\engine\src\core\output.c" />
+    <ClCompile Include="..\engine\src\core\plan.c" />
+    <ClCompile Include="..\engine\src\core\sink.c" />
+    <ClCompile Include="..\engine\src\core\sink_abr.c" />
+    <ClCompile Include="..\engine\src\core\source.c" />
+    <ClCompile Include="..\engine\src\core\src_abr.c" />
+    <ClCompile Include="..\engine\src\core\timeline.c" />
+    <ClCompile Include="..\engine\src\crypto\csa2.c" />
+    <ClCompile Include="..\engine\src\crypto\scramble.c" />
+    <ClCompile Include="..\engine\src\fmt\flv.c" />
+    <ClCompile Include="..\engine\src\fmt\mp4.c" />
+    <ClCompile Include="..\engine\src\net\fan.c" />
+    <ClCompile Include="..\engine\src\net\http.c" />
+    <ClCompile Include="..\engine\src\net\rtmp.c" />
+    <ClCompile Include="..\engine\src\net\rtp.c" />
+    <ClCompile Include="..\engine\src\net\rtsp.c" />
+    <ClCompile Include="..\engine\src\net\sock.c" />
+    <ClCompile Include="..\engine\src\ts\codec.c" />
+    <ClCompile Include="..\engine\src\ts\es.c" />
+    <ClCompile Include="..\engine\src\ts\probe.c" />
+    <ClCompile Include="..\engine\src\ts\ts.c" />
+    <ClCompile Include="$(IntDir)web_files.c" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\web\app.js" />
+    <None Include="..\web\icon.svg" />
+    <None Include="..\web\index.html" />
+    <None Include="..\web\style.css" />
+    <None Include="..\web\theme.js" />
+    <None Include="..\web\ui.js" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

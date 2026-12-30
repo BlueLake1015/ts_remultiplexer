@@ -1,0 +1,205 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="base">
+      <UniqueIdentifier>{1c9773cd-2366-5b0b-b4a1-b19f6de869f4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="core">
+      <UniqueIdentifier>{1625d64c-fe6c-5999-a037-6531aa4b7c7f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="crypto">
+      <UniqueIdentifier>{6845e8b2-ae08-5ebb-a310-526389e0444f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="fmt">
+      <UniqueIdentifier>{d9dd8968-42ca-5bae-9955-c96a102b9a04}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="include">
+      <UniqueIdentifier>{6d72b9ba-0b5a-5bf5-9856-8ff276804b53}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="include\tsremux">
+      <UniqueIdentifier>{4a9c74d5-bba8-5dc9-a476-fa36e7bda55e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="net">
+      <UniqueIdentifier>{e1410664-afaa-535f-bcf6-037f8d68490d}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ts">
+      <UniqueIdentifier>{3f7d9ac7-b901-53a3-982b-194c84339be2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="web">
+      <UniqueIdentifier>{bb03e3bc-8996-59d7-808e-028c91529dbd}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\engine\include\tsremux\cipher_module.h">
+      <Filter>include\tsremux</Filter>
+    </ClInclude>
+    <ClInclude Include="..\engine\include\tsremux\tsremux.h">
+      <Filter>include\tsremux</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\base\plat.c">
+      <Filter>base</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\base\plat.h">
+      <Filter>base</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\base\util.c">
+      <Filter>base</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\base\util.h">
+      <Filter>base</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\core\api.c">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\engine\src\core\carousel.c">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\engine\src\core\config.c">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\core\config.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="..\engine\src\core\core.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\core\engine.c">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\engine\src\core\epg.c">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\engine\src\core\input.c">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\engine\src\core\output.c">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\engine\src\core\plan.c">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\engine\src\core\sink.c">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\engine\src\core\sink_abr.c">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\engine\src\core\source.c">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\engine\src\core\src_abr.c">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\engine\src\core\timeline.c">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="..\engine\src\crypto\csa2.c">
+      <Filter>crypto</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\crypto\csa2.h">
+      <Filter>crypto</Filter>
+    </ClInclude>
+    <ClInclude Include="..\engine\src\crypto\csa2_sbox.h">
+      <Filter>crypto</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\crypto\scramble.c">
+      <Filter>crypto</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\crypto\scramble.h">
+      <Filter>crypto</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\fmt\flv.c">
+      <Filter>fmt</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\fmt\flv.h">
+      <Filter>fmt</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\fmt\mp4.c">
+      <Filter>fmt</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\fmt\mp4.h">
+      <Filter>fmt</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\net\fan.c">
+      <Filter>net</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\net\fan.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\net\http.c">
+      <Filter>net</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\net\http.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\net\rtmp.c">
+      <Filter>net</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\net\rtmp.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\net\rtp.c">
+      <Filter>net</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\net\rtp.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\net\rtsp.c">
+      <Filter>net</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\net\rtsp.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\net\sock.c">
+      <Filter>net</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\net\sock.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\ts\codec.c">
+      <Filter>ts</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\ts\codec.h">
+      <Filter>ts</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\ts\es.c">
+      <Filter>ts</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\ts\es.h">
+      <Filter>ts</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\ts\probe.c">
+      <Filter>ts</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\ts\probe.h">
+      <Filter>ts</Filter>
+    </ClInclude>
+    <ClCompile Include="..\engine\src\ts\ts.c">
+      <Filter>ts</Filter>
+    </ClCompile>
+    <ClInclude Include="..\engine\src\ts\ts.h">
+      <Filter>ts</Filter>
+    </ClInclude>
+    <None Include="..\web\app.js">
+      <Filter>web</Filter>
+    </None>
+    <None Include="..\web\icon.svg">
+      <Filter>web</Filter>
+    </None>
+    <None Include="..\web\index.html">
+      <Filter>web</Filter>
+    </None>
+    <None Include="..\web\style.css">
+      <Filter>web</Filter>
+    </None>
+    <None Include="..\web\theme.js">
+      <Filter>web</Filter>
+    </None>
+    <None Include="..\web\ui.js">
+      <Filter>web</Filter>
+    </None>
+    <CustomBuild Include="embed.ps1">
+      <Filter>web</Filter>
+    </CustomBuild>
+  </ItemGroup>
+</Project>

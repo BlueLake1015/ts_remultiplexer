@@ -78,6 +78,9 @@ target_link_libraries(tsremuxd PRIVATE tsremux)
 if(WIN32)
   target_link_libraries(tsremuxd PRIVATE advapi32)
 endif()
+if(MSVC)
+  target_compile_options(tsremuxd PRIVATE /W3)
+endif()
 
 # ---- the desktop program
 if(TSR_BUILD_DESKTOP)

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Qt for the desktop program: moc runs on the headers with Q_OBJECT, and the libraries are
+     copied next to the program. No extension of Visual Studio is needed. -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Another place: in local.props (not in git) or in an environment variable, both named TsrQtDir -->
+  <Import Project="$(MSBuildThisFileDirectory)local.props" Condition="Exists('$(MSBuildThisFileDirectory)local.props')" />
+  <PropertyGroup Label="UserMacros">
+    <TsrQtDir Condition="'$(TsrQtDir)'==''">C:\Qt\6.8.3\msvc2022_64</TsrQtDir>
+    <TsrQtDir>$([MSBuild]::EnsureTrailingSlash('$(TsrQtDir)'))</TsrQtDir>
+    <TsrQtInclude>$(TsrQtDir)include</TsrQtInclude>
+    <TsrQtDebug Condition="'$(Configuration)'=='Debug'">d</TsrQtDebug>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalOptions>/Zc:__cplusplus %(AdditionalOptions)</AdditionalOptions>
+      <TreatAngleIncludeAsExternal>true</TreatAngleIncludeAsExternal>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <AdditionalIncludeDirectories>$(TsrQtInclude);$(TsrQtInclude)\QtCore;$(TsrQtInclude)\QtGui;$(TsrQtInclude)\QtNetwork;$(TsrQtInclude)\QtWidgets;$(TsrQtDir)mkspecs\win32-msvc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN64;_WIN64;_ENABLE_EXTENDED_ALIGNED_STORAGE;QT_CORE_LIB;QT_GUI_LIB;QT_NETWORK_LIB;QT_WIDGETS_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(Configuration)'=='Release'">QT_NO_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories>$(TsrQtDir)lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Qt6Core$(TsrQtDebug).lib;Qt6Gui$(TsrQtDebug).lib;Qt6Network$(TsrQtDebug).lib;Qt6Widgets$(TsrQtDebug).lib;Qt6EntryPoint$(TsrQtDebug).lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <CustomBuild>
+      <Message>moc %(Filename)%(Extension)</Message>
+      <Command>"$(TsrQtDir)bin\moc.exe" --compiler-flavor=msvc -DWIN32 -D_WIN32 -DWIN64 -D_WIN64 "-I$(TsrRoot)engine\include" "-I$(TsrQtInclude)" "-I$(TsrQtInclude)\QtCore" "-I$(TsrQtInclude)\QtGui" "-I$(TsrQtInclude)\QtNetwork" "-I$(TsrQtInclude)\QtWidgets" "%(FullPath)" -o "$(IntDir)moc_%(Filename).cpp"</Command>
+      <Outputs>$(IntDir)moc_%(Filename).cpp</Outputs>
+      <AdditionalInputs>$(TsrQtDir)bin\moc.exe</AdditionalInputs>
+    </CustomBuild>
+    <PostBuildEvent>
+      <Message>Copying the Qt libraries</Message>
+      <Command>"$(TsrQtDir)bin\windeployqt.exe" --$(Configuration.ToLower()) --verbose 0 --no-translations --no-opengl-sw --no-system-d3d-compiler --no-compiler-runtime "$(TargetPath)"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <Target Name="TsrCheckQt" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(TsrQtDir)bin\moc.exe')" Text="Qt 6 for MSVC is not in $(TsrQtDir). Name its place in vs\local.props, see 'Windows' in README.md. The other projects do not need Qt." />
+  </Target>
+</Project>

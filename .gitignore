@@ -1,5 +1,7 @@
 /build*/
 /dist/
+/out/
+/vs/local.props
 /.vs/
 /.vscode/
 /.idea/

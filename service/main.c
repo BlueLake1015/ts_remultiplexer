@@ -9,6 +9,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <conio.h>
+#include <io.h>
 #define DEFAULT_DIR "C:\\ProgramData\\tsremux"
 #define SERVICE_NAME "tsremuxd"
 #else

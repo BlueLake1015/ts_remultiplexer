@@ -75,8 +75,33 @@ cmake --preset release
 cmake --build --preset release
 ```
 
-**Windows:** Visual Studio 2022 or 2026 with C++, and Qt 6.8 for MSVC in `C:\Qt\6.8.3`
-(another place: add `-DCMAKE_PREFIX_PATH=...`). In a developer prompt:
+**Windows:** open the solution for your Visual Studio and build it. It needs the workload
+"Desktop development with C++", but neither CMake nor an extension for Qt.
+
+| Visual Studio | Solution | Programs |
+|---|---|---|
+| 2022 | `TsRemultiplexer_vs2022.sln` | `out\vs2022\Release` |
+| 2026 | `TsRemultiplexer_vs2026.sln` | `out\vs2026\Release` |
+
+F5 starts the desktop program. If `tsremuxd` is the startup project, it runs in the console
+and keeps its data in `data` next to the program.
+
+Qt 6 for MSVC is expected in `C:\Qt\6.8.3\msvc2022_64`. For another place, set the environment
+variable `TsrQtDir` or write a file `vs\local.props`, which git ignores:
+
+```xml
+<Project>
+  <PropertyGroup>
+    <TsrQtDir>D:\Qt\6.9.0\msvc2022_64</TsrQtDir>
+  </PropertyGroup>
+</Project>
+```
+
+Without Qt only the project `tsremux-desktop` fails. After adding or removing a source file,
+run `python tools/gen_vs_projects.py`; it writes the projects anew.
+
+CMake builds on Windows as well, and makes a directory `dist` that runs on machines without
+Visual Studio or Qt. In a developer prompt:
 
 ```bat
 cmake --preset vs2022
@@ -84,9 +109,8 @@ cmake --build --preset vs2022
 cmake --install build-vs2022 --config Release --prefix dist
 ```
 
-For Visual Studio 2026 write `vs2026`; it needs its own CMake 4.2 or later. The build
-directory contains the solution for the IDE, and `dist` runs on machines without Visual
-Studio or Qt.
+For Visual Studio 2026 write `vs2026`; it needs its own CMake 4.2 or later. If Qt is in another
+place, add `-DCMAKE_PREFIX_PATH=...` to the first command.
 
 ## Tests
 
