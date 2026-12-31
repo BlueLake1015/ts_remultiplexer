@@ -1,5 +1,6 @@
 """The tests themselves. Each returns a line about what was seen, or raises Fail."""
-import contextlib, json, os, socket, subprocess, time
+import contextlib, json, os, socket, subprocess, time, urllib.request
+import cert
 from lib import *
 
 CASES = {}
@@ -45,7 +46,7 @@ def remux_cbr():
         e.send('mpts.ts', 11)
         e.wait_input('a'), e.wait_input('m', 3)
         f = e.path('out.ts')
-        e.output('o', 'file://' + f, [{'input': 'a', 'sid': 1001, 'name': 'Néw', 'provider': 'P', 'lcn': 7}, {'input': 'm', 'program': 1}, {'input': 'm', 'program': 3}],
+        e.output('o', file_url(f), [{'input': 'a', 'sid': 1001, 'name': 'Néw', 'provider': 'P', 'lcn': 7}, {'input': 'm', 'program': 1}, {'input': 'm', 'program': 3}],
                  bitrate=12000000, tsid=77, onid=88, network_id=99, network_name='Test Net')
         record(e, f, 16)
         s = e.status('outputs', 'o')
@@ -76,7 +77,7 @@ def remux_vbr():
         e.send('mpts.ts', 10)
         e.wait_input('m', 3)
         f = e.path('out.ts')
-        e.output('o', 'file://' + f, [{'input': 'm', 'program': 2}], rate_mode='vbr', bitrate=0)
+        e.output('o', file_url(f), [{'input': 'm', 'program': 2}], rate_mode='vbr', bitrate=0)
         record(e, f, 12)
         e.close(keep=True)
         ts, sv, pid = analyze(f)
@@ -96,7 +97,7 @@ def passthrough():
         e.send('mpts.ts', 10)
         e.wait_input('m', 3)
         f = e.path('out.ts')
-        e.output('o', 'file://' + f, mode='passthrough', input='m', bitrate=9000000, drop_pids=[260])
+        e.output('o', file_url(f), mode='passthrough', input='m', bitrate=9000000, drop_pids=[260])
         record(e, f, 12)
         e.close(keep=True)
         ts, sv, pid = analyze(f)
@@ -112,7 +113,7 @@ def pids():
         e.input('m', media('mpts.ts'))
         e.wait_input('m', 3)
         f = e.path('out.ts')
-        e.output('o', 'file://' + f, [{'input': 'm', 'program': 1, 'pmt_pid': 500, 'other_streams': False, 'streams': [{'pid': 256, 'out': [600]}, {'pid': 257, 'out': [601, 602]}]},
+        e.output('o', file_url(f), [{'input': 'm', 'program': 1, 'pmt_pid': 500, 'other_streams': False, 'streams': [{'pid': 256, 'out': [600]}, {'pid': 257, 'out': [601, 602]}]},
                                       {'input': 'm', 'program': 2, 'streams': [{'pid': 259, 'enabled': False}]}],
                  pids=[{'input': 'm', 'pid': 260, 'out': [700, 701]}], bitrate=10000000)
         record(e, f, 8)
@@ -133,12 +134,12 @@ def rtp_204():
         e.input('a', media('spts.ts'))
         e.wait_input('a')
         f, g = e.path('raw204.ts'), e.path('back.ts')
-        e.output('o', [{'url': 'rtp://127.0.0.1:%d' % e.port(10)}, {'url': 'udp://127.0.0.1:%d' % e.port(11), 'packet_size': 204}, {'url': 'file://' + f, 'packet_size': 204}], ['a'], bitrate=4000000)
+        e.output('o', [{'url': 'rtp://127.0.0.1:%d' % e.port(10)}, {'url': 'udp://127.0.0.1:%d' % e.port(11), 'packet_size': 204}, {'url': file_url(f), 'packet_size': 204}], ['a'], bitrate=4000000)
         e.input('r', 'rtp://127.0.0.1:%d' % e.port(10))
         e.input('u', udp(e, 11))
         r, u = e.wait_input('r'), e.wait_input('u')
         check(u['sources'][0]['packet_size'] == 204, 'packet size', u['sources'])
-        e.output('b', 'file://' + g, [{'input': 'r'}, {'input': 'u', 'sid': 2}], bitrate=8000000)
+        e.output('b', file_url(g), [{'input': 'r'}, {'input': 'u', 'sid': 2}], bitrate=8000000)
         time.sleep(8)
         r = e.status('inputs', 'r')
         check(r['sources'][0]['rtp_received'] > 1000 and r['sources'][0]['rtp_lost'] == 0, 'RTP', r['sources'])
@@ -199,7 +200,7 @@ def rtsp_es():
             codecs = sorted(x['codec'] for x in st['programs'][0]['streams'])
             check(codecs == ['AAC audio', 'H.264 video'], 'streams', codecs)
             f = e.path('out.ts')
-            e.output('o', 'file://' + f, ['cam'], bitrate=6000000)
+            e.output('o', file_url(f), ['cam'], bitrate=6000000)
             record(e, f, 10)
             x = e.status('inputs', 'cam')
             check(x['sources'][0]['rtp_received'] > 500 and x['sources'][0]['rtp_lost'] == 0, 'RTP', x['sources'][0], 'camera:', s.trouble())
@@ -219,11 +220,12 @@ def rtmp():
         time.sleep(1)
         e.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-re', '-stream_loop', '-1', '-i', os.path.join(MEDIA, 'spts.ts'), '-c', 'copy', '-bsf:a', 'aac_adtstoasc', '-f', 'flv', 'rtmp://127.0.0.1:%d/live/in' % p])
         e.wait_input('in')
-        e.output('o', [{'url': 'rtmp://0.0.0.0:%d/play/out' % p, 'listen': True}, {'url': 'rtmp://127.0.0.1:%d/live/second' % p}, {'url': 'file://' + e.path('o.ts')}], ['in'], bitrate=5000000)
+        e.output('o', [{'url': 'rtmp://0.0.0.0:%d/play/out' % p, 'listen': True}, {'url': 'rtmp://127.0.0.1:%d/live/second' % p}, {'url': file_url(e.path('o.ts'))}], ['in'], bitrate=5000000)
         e.input('second', {'url': 'rtmp://0.0.0.0:%d/live/second' % p, 'listen': True})
         e.input('pull', 'rtmp://127.0.0.1:%d/play/out' % p)
         for i in ('second', 'pull'):
-            st = e.wait_input(i, secs=30)
+            e.wait('both streams of ' + i, lambda: len(e.wait_input(i, secs=30)['programs'][0]['streams']) == 2)
+            st = e.status('inputs', i)
             check(sorted(x['codec'] for x in st['programs'][0]['streams']) == ['AAC audio', 'H.264 video'], i, st['programs'])
         check(probe('rtmp://127.0.0.1:%d/play/out' % p) == ['aac', 'h264'], 'FFprobe')
         fr, bad = decode_errors('rtmp://127.0.0.1:%d/play/out' % p, 6)
@@ -251,8 +253,8 @@ def hls():
         e.wait_input('back', secs=30)
         time.sleep(6)
         check(probe(u) == ['aac', 'h264'], 'FFprobe')
-        fr, bad = decode_errors(u, 8)
-        check(fr > 150 and not bad, 'decoding', fr, bad)
+        fr, bad = decode_errors(u, 10)  # FFmpeg 9 leaves out the first 2 s when the playlist moves on
+        check(fr > 180 and not bad, 'decoding', fr, bad)
         s = e.status('inputs', 'back')
         check(s['cc_errors'] <= 1 and s['receiving'], 'continuity', s['cc_errors'])
         files = os.listdir(e.path('hls'))
@@ -271,15 +273,18 @@ def dash():
         e.output('p', {'url': 'dash://hevc', 'segment_ms': 2000, 'segments': 5}, ['h'], bitrate=4000000)
         for o in 'op':
             e.wait('manifest', lambda: e.status('outputs', o)['destinations'][0]['ok'], 15)
-        time.sleep(5)
+        # With fewer segments FFmpeg reaches the end, asks for the next one without a pause until it is there, and version 9 gives up after 100 times
+        for o in ('alpha', 'hevc'):
+            e.wait('segments', lambda: urllib.request.urlopen(base + o + '/manifest.mpd', timeout=5).read().split(b'</SegmentTimeline>')[0].count(b'<S ') >= 4, 15)
+        fr, bad = decode_errors(base + 'alpha/manifest.mpd', 6)
+        check(fr > 120 and not bad, 'decoding', fr, bad)
         e.input('back', base + 'alpha/manifest.mpd')
         e.input('hback', base + 'hevc/manifest.mpd')
         check(probe(base + 'alpha/manifest.mpd') == ['aac', 'h264'], 'FFprobe')
         check(probe(base + 'hevc/manifest.mpd') == ['aac', 'hevc'], 'FFprobe HEVC')
-        fr, bad = decode_errors(base + 'alpha/manifest.mpd', 6)
-        check(fr > 120 and not bad, 'decoding', fr, bad)
         for i, c in (('back', 'H.264 video'), ('hback', 'HEVC video')):
-            st = e.wait_input(i, secs=30)
+            e.wait('both streams of ' + i, lambda: len(e.wait_input(i, secs=30)['programs'][0]['streams']) == 2)
+            st = e.status('inputs', i)
             check(sorted(x['codec'] for x in st['programs'][0]['streams']) == ['AAC audio', c], i, st['programs'])
 
 
@@ -294,12 +299,12 @@ def scramble_case(name, scr, desc, args, casys=None):
             e.input('a', media('spts.ts'))
             e.wait_input('a')
             f, g, h = e.path('scr.ts'), e.path('clear.ts'), e.path('own.ts')
-            e.output('o', ['file://' + f, udp(e, 10)], [{'input': 'a', 'scrambling': scr}], bitrate=4000000)
+            e.output('o', [file_url(f), udp(e, 10)], [{'input': 'a', 'scrambling': scr}], bitrate=4000000)
             d = dict(scr)
             d.pop('crypto_period_s', None)
             e.input('back', udp(e, 10), descramble=[d])
             e.wait_input('back')
-            e.output('p', 'file://' + h, ['back'], bitrate=5000000)
+            e.output('p', file_url(h), ['back'], bitrate=5000000)
             record(e, f, 11)
             e.close(keep=True)
             ts, sv, pid = analyze(f)
@@ -341,14 +346,14 @@ def csa3():
         scr = {'mode': 'csa3', 'even_key': KEY16, 'odd_key': KEY16B, 'crypto_period_s': 2}
         r = e.call('POST', '/api/outputs', {'id': 'o', 'services': [{'input': 'a', 'scrambling': scr}]}, status=400)
         check('module' in r['error'], 'message', r)
-        so = os.path.join(os.path.dirname(BIN), 'test_cipher.so')
+        so = os.path.join(os.path.dirname(BIN), 'test_cipher.dll' if WIN else 'test_cipher.so')
         e.call('PATCH', '/api/system', {'csa3_module': so})
         e.wait_input('a')
         f, h = e.path('scr.ts'), e.path('own.ts')
-        e.output('o', ['file://' + f, udp(e, 10)], [{'input': 'a', 'scrambling': scr}], bitrate=4000000)
+        e.output('o', [file_url(f), udp(e, 10)], [{'input': 'a', 'scrambling': scr}], bitrate=4000000)
         e.input('back', udp(e, 10), descramble=[{'mode': 'csa3', 'even_key': KEY16, 'odd_key': KEY16B}])
         e.wait_input('back')
-        e.output('p', 'file://' + h, ['back'], bitrate=5000000)
+        e.output('p', file_url(h), ['back'], bitrate=5000000)
         record(e, h, 9)
         e.close(keep=True)
         check(analyze(f)[1][101]['access'] == 'scrambled', 'not scrambled')
@@ -366,7 +371,7 @@ def redundancy():
         e.send('backup.ts', 11)
         e.wait_input('a')
         f = e.path('out.ts')
-        e.output('o', 'file://' + f, [{'input': 'a', 'program': 101}], bitrate=4000000)
+        e.output('o', file_url(f), [{'input': 'a', 'program': 101}], bitrate=4000000)
         time.sleep(4)
         t0 = time.time()
         p.kill()
@@ -395,7 +400,7 @@ def tables():
         os.mkdir(d)
         sec = bytes.fromhex('80B00D1234C10000AABBCCDD00000000')  # a wrong CRC is corrected
         f = e.path('out.ts')
-        e.output('o', 'file://' + f, ['a'], bitrate=4000000, spool_directory=d, inject=[{'name': 'x', 'pid': 3000, 'interval_ms': 200, 'data': sec.hex()}])
+        e.output('o', file_url(f), ['a'], bitrate=4000000, spool_directory=d, inject=[{'name': 'x', 'pid': 3000, 'interval_ms': 200, 'data': sec.hex()}])
         time.sleep(1)
         open(os.path.join(d, '0x0bb9_100_guide.bin'), 'wb').write(sec + sec.replace(b'\x00\x00\xAA', b'\x01\x01\xAA'))
         record(e, f, 9)
@@ -429,10 +434,10 @@ def epg():
         r = e.call('POST', '/api/epg/import', x.encode())
         check(r['events'] == 60, 'import', r)
         f, g = e.path('out.ts'), e.path('second.ts')
-        e.output('o', ['file://' + f, udp(e, 10)], [{'input': 'a', 'epg': 'channel', 'epg_channel': 'one.tv'}], bitrate=5000000, psi={'eit_schedule_days': 3, 'eit_schedule_ms': 5000})
+        e.output('o', [file_url(f), udp(e, 10)], [{'input': 'a', 'epg': 'channel', 'epg_channel': 'one.tv'}], bitrate=5000000, psi={'eit_schedule_days': 3, 'eit_schedule_ms': 5000})
         e.input('b', udp(e, 10))
         e.wait_input('b')
-        e.output('p', 'file://' + g, ['b'], bitrate=5000000, psi={'eit_schedule_days': 3, 'eit_schedule_ms': 5000})
+        e.output('p', file_url(g), ['b'], bitrate=5000000, psi={'eit_schedule_days': 3, 'eit_schedule_ms': 5000})
         record(e, f, 20)
         s = e.status('outputs', 'o')
         ch = [c for c in e.call('GET', '/api/epg/channels') if c['source'] == 'input' and c['input'] == 'b']
@@ -479,7 +484,7 @@ def control():
         check(e.call('GET', '/api/outputs/o')['services'][0]['scrambling']['even_key'] == '********', 'viewer sees a key')
         # the same after a new start
         e.stop()
-        check(oct(os.stat(e.path('config.json')).st_mode & 0o777) == '0o600', 'rights of config.json')
+        check_private(e.path('config.json'))
         e.start()
         s = e.call('GET', '/api/status')
         check([x['id'] for x in s['inputs']] == ['a'] and s['outputs'][0]['name'] == 'renamed', 'stored', s)
@@ -537,8 +542,7 @@ def web(e, n, directory, tls=None):
 
 def certificate(e):
     c, k = e.path('cert.pem'), e.path('key.pem')
-    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1',
-                    '-keyout', k, '-out', c], check=True, stderr=subprocess.DEVNULL)
+    cert.make(c, k)
     return c, k
 
 
@@ -556,7 +560,7 @@ def foreign_abr():
         open(e.path('key'), 'wb').write(bytes(range(16)))
         open(os.path.join(d, 'aes', 'k.bin'), 'wb').write(bytes(range(16)))
         open(e.path('keyinfo'), 'w').write('k.bin\n%s\n' % e.path('key'))
-        w = lambda n, f: os.path.join(d, n, f)
+        w = lambda n, f: os.path.join(d, n, f).replace('\\', '/')  # FFmpeg looks for the last /
         e.run(FF + src + ['-map', '0:v', '-map', '0:a', '-c', 'copy', '-f', 'hls', '-hls_time', '2', '-hls_list_size', '6', '-hls_segment_type', 'fmp4', '-hls_flags', 'delete_segments',
                           '-master_pl_name', 'master.m3u8', '-var_stream_map', 'a:0,agroup:snd,language:eng v:0,agroup:snd', w('fmp4', 's%v.m3u8')])
         e.run(FF + src + ['-c', 'copy', '-f', 'hls', '-hls_time', '2', '-hls_list_size', '6', '-hls_flags', 'delete_segments', '-hls_key_info_file', e.path('keyinfo'), w('aes', 'index.m3u8')])
@@ -573,7 +577,7 @@ def foreign_abr():
                 e.input(i, b + u)
             for i in ins:
                 e.wait('both streams of ' + i, lambda: len(e.wait_input(i)['programs'][0]['streams']) == 2)
-                e.output('o' + i, 'file://' + e.path(i + '.ts'), [i], bitrate=5000000)
+                e.output('o' + i, file_url(e.path(i + '.ts')), [i], bitrate=5000000)
             time.sleep(11)
             seen = {i: e.status('inputs', i) for i in ins}
         finally:
@@ -594,7 +598,7 @@ def push():
         e.input('a', media('spts.ts'))
         e.wait_input('a')
         f, g = e.path('rtsp.ts'), e.path('rtmp.flv')
-        e.run(FF + ['-rtsp_flags', 'listen', '-i', 'rtsp://127.0.0.1:%d/live/x' % e.port(20), '-c', 'copy', '-f', 'mpegts', f])
+        e.run(FF + ['-listen_timeout', '30', '-i', 'rtsp://127.0.0.1:%d/live/x' % e.port(20), '-c', 'copy', '-f', 'mpegts', f])
         e.run(FF + ['-listen', '1', '-i', 'rtmp://127.0.0.1:%d/live/x' % e.port(21), '-c', 'copy', '-f', 'flv', g])
         time.sleep(1)
         e.output('o', ['rtsp://127.0.0.1:%d/live/x' % e.port(20), 'rtmp://127.0.0.1:%d/live/x' % e.port(21)], ['a'], bitrate=4000000)

@@ -216,6 +216,101 @@ static void t_timeline(void)
     timeline_free(t);
 }
 
+/* Three programmes with PCRs of their own in one stream. The first packets are late, the receiver
+ * stands still now and then and packets get lost, as on a busy machine, and one programme has another clock: no PCR may
+ * jump because of that. */
+static struct { int64_t p, t; double worst, sum; int n, disc, silent; bool mono; int64_t last; } mc[3];
+static void on_multi(void *c, tpkt *p, int n)
+{
+    (void)c;
+    for (int i = 0; i < n; i++) {
+        if (p[i].t < mc[0].last && !(p[i].flags & SF_DISC)) mc[0].mono = false;
+        mc[0].last = p[i].t;
+        if (!(p[i].flags & SF_PCR)) continue;
+        int k = ts_pid(p[i].d) - 100;
+        int64_t v = ts_pcr(p[i].d);
+        if (p[i].flags & SF_DISC) mc[k].disc++;
+        double e = (double)((p[i].pcr_t - mc[k].t) - wrap_diff(v, mc[k].p, PCR_WRAP));
+        e /= TSR_MAX((double)wrap_diff(v, mc[k].p, PCR_WRAP) / 1080000, 1.0); /* for 40 ms, also when a PCR is lost */
+        if (mc[k].n && fabs(e) > 1000 && !(p[i].flags & SF_DISC)) mc[k].silent++;
+        if (++mc[k].n > 1500 && fabs(e) > mc[k].worst) mc[k].worst = fabs(e); /* the first minute: locking in */
+        if (mc[k].n > 3000) mc[k].sum += e;
+        mc[k].p = v; mc[k].t = p[i].pcr_t;
+    }
+}
+static void t_clocks(void)
+{
+    for (int uneven = 0; uneven < 2; uneven++) {
+        memset(mc, 0, sizeof mc);
+        mc[0].mono = true;
+        timeline *t = timeline_new(false, on_multi, NULL);
+        uint8_t p[188];
+        int64_t base = now27(), step = 27000000 / 1500, until = 0, prev = 0;
+        double other = 0;
+        for (int i = 0; i < 270000; i++) {
+            int64_t send = (int64_t)i * step;
+            if (uneven) send += (int64_t)(sin(i * 0.013) * 40000); /* a variable rate: position says less about time */
+            if (!i) until = base + MS27(25);
+            if (i % 7001 == 7000) until = base + send + MS27(150 + rnd() % 250); /* nothing gets through until then */
+            int64_t arr = TSR_MAX(base + send + (int64_t)(rnd() % 27000), until);
+            if (arr < prev) arr = prev;
+            for (int64_t q = prev + MS27(20); prev && q < arr; q += MS27(20)) timeline_poll(t, q);
+            prev = arr;
+            other = (double)send * (1 + 40e-6); /* 40 ppm fast */
+            if (i % 60 == 0) ts_pcr_only(p, 100, 0, send + CLK27, false);
+            else if (i % 60 == 23) ts_pcr_only(p, 101, 0, send + 7 * CLK27, false);
+            else if (i % 60 == 41) ts_pcr_only(p, 102, 0, (int64_t)other + 3 * CLK27, false);
+            else { ts_null(p); ts_set_pid(p, 200); }
+            if (i % 4001 < 40 && i > 4001) continue; /* lost: the position of what follows is wrong until the next PCR */
+            timeline_push(t, p, arr);
+        }
+        printf("  %s rate: steps of the PCR time %.1f, %.1f and, with 40 ppm, %.1f ticks at most (mean %.1f)\n", uneven ? "variable" : "constant", mc[0].worst, mc[1].worst, mc[2].worst, mc[2].sum / (mc[2].n - 3000));
+        CHECK(mc[0].mono);
+        CHECK(mc[0].disc <= 2 && mc[1].disc <= 2 && mc[2].disc <= 2); /* the start, and once more when it is known how late that was */
+        for (int k = 0; k < 3; k++) CHECK(!mc[k].silent && mc[k].n > 4400 && mc[k].worst < (k == 2 ? 80 : 27)); /* 27: 1 us; 40 ppm of 40 ms are 43 */
+        CHECK(fabs(mc[2].sum / (mc[2].n - 3000) + 43.2) < 10); /* in the third minute the other clock is known */
+        timeline_free(t);
+    }
+}
+
+/* Twenty minutes from a sender with a slow or fast clock over a network with 20 ms of jitter, whose
+ * way gets 25 ms longer in the middle. */
+static struct { int64_t p, t, base; double worst, lo, hi, ppm; int n; } dr;
+static void on_drift(void *c, tpkt *p, int n)
+{
+    (void)c;
+    for (int i = 0; i < n; i++) if (p[i].flags & SF_PCR) {
+        int64_t v = ts_pcr(p[i].d);
+        double e = (double)((p[i].pcr_t - dr.t) - wrap_diff(v, dr.p, PCR_WRAP)) - 1.08 * dr.ppm;
+        double lag = ((double)(p[i].pcr_t - dr.base) - (double)v * (1 + dr.ppm * 1e-6)) / 27000;
+        if (++dr.n > 3000) { dr.worst = TSR_MAX(dr.worst, fabs(e)); dr.lo = TSR_MIN(dr.lo, lag); dr.hi = TSR_MAX(dr.hi, lag); }
+        dr.p = v; dr.t = p[i].pcr_t;
+    }
+}
+static void t_drift(void)
+{
+    for (int k = -1; k <= 1; k++) {
+        memset(&dr, 0, sizeof dr);
+        dr.ppm = 30 * k; dr.base = now27(); dr.lo = 1e9; dr.hi = -1e9;
+        timeline *t = timeline_new(false, on_drift, NULL);
+        uint8_t p[188];
+        int64_t prev = 0;
+        for (int i = 0; i < 300000; i++) {
+            int64_t send = (int64_t)i * 108000;
+            double u = (rnd() % 10000) / 1e4;
+            int64_t arr = dr.base + send + (int64_t)((double)send * dr.ppm * 1e-6) + (int64_t)((20 * u * u + (i > 150000 ? 25 : 0)) * 27000);
+            if (arr < prev) arr = prev;
+            prev = arr;
+            if (i % 10 == 0) ts_pcr_only(p, 100, 0, send, false);
+            else { ts_null(p); ts_set_pid(p, 101); }
+            timeline_push(t, p, arr);
+        }
+        printf("  sender %+.0f ppm: steps of the PCR time off by %.1f ticks at most, time line %.1f to %.1f ms after the earliest arrival\n", -dr.ppm, dr.worst, dr.lo, dr.hi);
+        CHECK(dr.worst < 27 && dr.lo > -3 && dr.hi < 28); /* 27 are 1 us */
+        timeline_free(t);
+    }
+}
+
 /* Elementary streams through the multiplexer and back. */
 static struct { int n; int64_t pts[600], dts[600]; int len[600]; uint32_t crc[600]; } got[2];
 static void on_frame(void *c, const es_frame *f)
@@ -425,7 +520,7 @@ static void t_config(void)
 
 int main(int argc, char **argv)
 {
-    static const struct { const char *n; void (*f)(void); } t[] = { { "json", t_json }, { "text", t_text }, { "crypto", t_crypto }, { "sections", t_sections }, { "timeline", t_timeline },
+    static const struct { const char *n; void (*f)(void); } t[] = { { "json", t_json }, { "text", t_text }, { "crypto", t_crypto }, { "sections", t_sections }, { "timeline", t_timeline }, { "clocks", t_clocks }, { "drift", t_drift },
         { "es", t_es }, { "mp4", t_mp4 }, { "rtp", t_rtp }, { "config", t_config }, { "noise", t_noise } };
     plat_init();
     for (int i = 0; i < ARRAY_LEN(t); i++) {

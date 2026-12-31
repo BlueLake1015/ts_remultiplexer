@@ -1,6 +1,6 @@
 """A small RTSP server that behaves like a camera: H.264 and AAC as separate RTP
 streams over TCP, digest authentication, sender reports. FFmpeg makes the RTP."""
-import hashlib, os, re, socket, struct, subprocess, threading, time
+import hashlib, os, re, socket, struct, subprocess, tempfile, threading, time
 
 
 class Server:
@@ -16,7 +16,7 @@ class Server:
             except OSError:
                 self.udp = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(4)]
         v, a = self.udp[0].getsockname()[1], self.udp[2].getsockname()[1]
-        self.sdp_file = '/tmp/tsr-es-%d.sdp' % port
+        self.sdp_file = os.path.join(tempfile.gettempdir(), 'tsr-es-%d.sdp' % port)
         self.ff = subprocess.Popen(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-re', '-stream_loop', '-1', '-i', media, '-map', '0:v', '-c', 'copy', '-f', 'rtp', 'rtp://127.0.0.1:%d' % v,
                                     '-map', '0:a', '-c', 'copy', '-f', 'rtp', 'rtp://127.0.0.1:%d' % a], stdin=subprocess.DEVNULL, stdout=open(self.sdp_file, 'w'), stderr=open(self.sdp_file + '.err', 'w'))
         for s in self.udp:

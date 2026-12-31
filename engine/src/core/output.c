@@ -99,7 +99,7 @@ static void send_input(output *o, reader *r, const slot *s, int64_t t)
     if (o->cfg.mode == MODE_PASS) {
         uint8_t *d = room(o, t);
         memcpy(d, s->d, TS_SIZE);
-        if (s->flags & SF_PCR) put_pcr(o, d, s, t);
+        if (s->flags & SF_PCR) { put_pcr(o, d, s, t); if (s->flags & SF_DISC) d[5] |= 0x80; }
         r->rd++;
         return;
     }

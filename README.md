@@ -118,11 +118,18 @@ place, add `-DCMAKE_PREFIX_PATH=...` to the first command.
 build/bin/tsr_unit                        # units, standard vectors, damaged data
 python3 tests/integration/run.py          # 25 tests with real streams; -l lists them
 python3 tests/integration/load.py 20 csa2 # 128 inputs, 128 scrambled outputs
-python3 tests/integration/loop.py         # every protocol out and in; also on Windows
+python3 tests/integration/loop.py         # every protocol out and in, with the files that run.py has made
 ```
 
-The integration tests need FFmpeg and [TSDuck](https://tsduck.io); `TSDUCK=/dir/usr` names
-an unpacked package. `tests/ui/ui.mjs` tests the web panel in a browser.
+The integration tests need FFmpeg (6.1 and 9.1 are tested) and [TSDuck](https://tsduck.io) in
+the `PATH`; `TSDUCK=/dir/usr` names an unpacked package. They run on Windows as well:
+
+```bat
+set TSREMUXD=out\vs2022\Release\tsremuxd.exe
+python tests\integration\run.py
+```
+
+`tests/ui/ui.mjs` tests the web panel in a browser.
 
 ## More
 

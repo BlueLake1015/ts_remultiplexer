@@ -1,10 +1,10 @@
 """Helpers of the integration tests: an engine of its own for each test, signal
 sources from FFmpeg, and an independent opinion from TSDuck and FFprobe."""
-import json, os, shutil, signal, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 WIN = sys.platform == 'win32'
-BIN = os.environ.get('TSREMUXD', os.path.join(ROOT, 'build', 'bin', 'tsremuxd'))
+BIN = os.path.abspath(os.environ.get('TSREMUXD', os.path.join(ROOT, 'build', 'bin', 'tsremuxd')))
 MEDIA = os.environ.get('TSR_MEDIA', os.path.join(tempfile.gettempdir(), 'tsremux-media'))
 _lock = threading.Lock()
 _next = [int(os.environ.get('TSR_PORT_BASE', '24000'))]
@@ -16,7 +16,7 @@ def tool_env():
     if t:
         env['LD_LIBRARY_PATH'] = t + '/lib'
         env['TSPLUGINS_PATH'] = t + '/lib/tsduck'
-        env['PATH'] = t + '/bin:' + env['PATH']
+        env['PATH'] = t + '/bin' + os.pathsep + env['PATH']
     return env
 
 
@@ -31,6 +31,17 @@ class Fail(Exception):
 def check(cond, text, *more):
     if not cond:
         raise Fail(text + ''.join(' ' + str(m)[:600] for m in more))
+
+
+def check_private(path):
+    """Only the owner and the administrators may read the file."""
+    if WIN:
+        s = subprocess.run(['powershell', '-NoProfile', '-Command', "(Get-Acl -LiteralPath '%s').Sddl" % path], stdout=subprocess.PIPE).stdout.decode().strip()
+        owner, acl = re.match(r'O:(.+?)G:.+?D:(.*)', s).groups()
+        who = set(re.findall(r'\(A;[^)]*;([^;)]+)\)', acl))
+        check(acl.startswith('P') and who and who <= {'SY', 'BA', 'OW', 'LA', owner}, 'rights of', path, s)
+    else:
+        check(os.stat(path).st_mode & 0o777 == 0o600, 'rights of', path, oct(os.stat(path).st_mode))
 
 
 def make_media():
@@ -64,9 +75,23 @@ def make_media():
         subprocess.run(ff + ['-i', os.path.join(MEDIA, 'spts.ts'), '-c', 'copy', '-bsf:a', 'aac_adtstoasc', os.path.join(MEDIA, 'spts.mp4')], check=True)
 
 
+def free(port):
+    for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
+        with socket.socket(socket.AF_INET, kind) as s:
+            if WIN:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            try:
+                s.bind(('', port))
+            except OSError:
+                return False
+    return True
+
+
 class Engine:
     def __init__(self, name, system=None, data=None):
         with _lock:
+            while not all(free(_next[0] + n) for n in range(40)):  # other programs have ports as well
+                _next[0] += 100
             self.base = _next[0]
             _next[0] += 100
         self.name = name
@@ -95,10 +120,11 @@ class Engine:
             try:
                 self.token = self.call('POST', '/api/login', {'user': 'admin', 'password': 'integration'})['token']
                 return
-            except (OSError, Fail):
+            except (OSError, Fail) as e:
+                last = e
                 check(self.daemon.poll() is None, 'the engine has ended:', open(self.log, errors='replace').read()[-800:])
                 time.sleep(0.1)
-        raise Fail('no login')
+        raise Fail('no login: %r; log: %s' % (last, open(self.log, errors='replace').read()[-700:]))
 
     def stop(self):
         if self.daemon and self.daemon.poll() is None:

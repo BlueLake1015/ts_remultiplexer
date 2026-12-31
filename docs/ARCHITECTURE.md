@@ -39,9 +39,12 @@ never holds up the input.
 
 **Time.** Every packet in a ring has the time, on the clock of the machine, at which it
 belongs into the stream. For UDP and RTP the clock of the sender is recovered: the
-network can only delay a packet, so the earliest of 32 PCRs drives a control loop with
-a time constant of about 30 s. Sources that deliver in bursts (HLS, MPEG-DASH, RTMP,
-RTSP over TCP, files) are played by their PCRs.
+network can only delay a packet, so the earliest of 32 PCRs tells where that clock
+stands, and the earliest ones of 20 s each, compared over a minute, how fast it runs. Neither
+a pause nor lost packets are taken for a frequency. Corrections are made in steps below 500 ns
+per PCR. The other programmes of a multiplex follow the clock of the first one; if one has a
+clock of its own, that is found in the same way. Sources that deliver in bursts (HLS,
+MPEG-DASH, RTMP, RTSP over TCP, files) are played by their PCRs.
 
 **Remultiplexing.** An output has a time line of its own. At a constant bit rate packet
 *n* leaves at *n* × 1504 / rate, computed without rounding errors. A packet is due a
