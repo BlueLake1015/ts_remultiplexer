@@ -21,6 +21,8 @@ unknown fields are refused.
 | File | `file:///path/file.ts`, played in a loop | `file:///path/file.ts`, appended to |
 
 `rtsps`, `rtmps` and `https` use TLS. Packets of 188 and 204 bytes are told apart by themselves.
+FFmpeg, and players built on it, read packets of 204 bytes over RTSP without errors only if
+`reed_solomon` is off: they take a parity byte of 0x47 for the start of the next packet.
 
 ## Scrambling
 

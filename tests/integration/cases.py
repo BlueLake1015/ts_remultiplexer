@@ -1,5 +1,5 @@
 """The tests themselves. Each returns a line about what was seen, or raises Fail."""
-import contextlib, json, os, socket, subprocess, time, urllib.request
+import concurrent.futures, contextlib, json, os, socket, subprocess, time, urllib.request
 import cert
 from lib import *
 
@@ -145,21 +145,7 @@ def rtp_204():
         check(r['sources'][0]['rtp_received'] > 1000 and r['sources'][0]['rtp_lost'] == 0, 'RTP', r['sources'])
         check(r['cc_errors'] == 0, 'continuity', r['cc_errors'])
         e.close(keep=True)
-        # the parity as computed here, straight from the definition
-        d = open(f, 'rb').read(204 * 50)
-        check(len(d) == 204 * 50 and all(d[i * 204] == 0x47 for i in range(50)), 'framing')
-        ex, x = [], 1
-        for i in range(255):
-            ex.append(x)
-            x <<= 1
-            x ^= 0x11d if x & 256 else 0
-        lg = {v: i for i, v in enumerate(ex)}
-        for i in range(50):
-            for root in range(16):
-                s = 0
-                for b in d[i * 204:(i + 1) * 204]:
-                    s = (ex[(lg[s] + root) % 255] if s else 0) ^ b
-                check(s == 0, 'syndrome', i, root, s)
+        check_parity(open(f, 'rb').read(204 * 50))
         ts, sv, pid = analyze(g)
         check(len(sv) == 2, 'services', sv)
         cc_ok(g)
@@ -185,6 +171,46 @@ def rtsp():
         s = e.status('inputs', 'backtcp')
         check(s['cc_errors'] == 0, 'continuity', s['cc_errors'])
         return s['sources'][0]['info']
+
+
+@case
+def rtsp_204():
+    """RTSP with packets of 204 bytes, served and published: a constant bit rate with all null packets."""
+    with engine('rtsp204') as e, concurrent.futures.ThreadPoolExecutor() as ex:
+        e.input('a', media('spts.ts'))
+        e.wait_input('a')
+        url = 'rtsp://127.0.0.1:%d/' % e.system['rtsp_port']
+        # what is on the wire, without FFmpeg: over RTSP it takes any 0x47 among the parity bytes for the next packet
+        got = {n: ex.submit(rtsp_receive, e.port(20 + n % 7), 10) for n in (188, 204)}
+        for n in (188, 204):
+            e.output('o%d' % n, [{'url': 'rtsp://:%d/s%d' % (e.system['rtsp_port'], n), 'listen': True, 'packet_size': n},
+                                 {'url': 'rtsp://127.0.0.1:%d/p' % e.port(20 + n % 7), 'packet_size': n}], ['a'], bitrate=6000000)
+        for t in ('tcp', 'udp'):
+            e.input('back' + t, {'url': url + 's204', 'transport': t})
+        for t in ('tcp', 'udp'):
+            e.wait_input('back' + t)
+        runs = [(n, 'published', got[n]) for n in got] + [(n, 'served', ex.submit(rtsp_read, url + 's%d' % n, 10)) for n in got]
+        share = {}
+        for n, how, r in runs:
+            seqs, d = r.result()
+            check(len(seqs) > 1000 and all((b - a) & 0xffff == 1 for a, b in zip(seqs, seqs[1:])), 'RTP packets', n, how, len(seqs))
+            check(len(d) % n == 0 and all(d[i] == 0x47 for i in range(0, len(d), n)), 'framing', n, how)
+            f = e.path('%s%d.ts' % (how, n))
+            open(f, 'wb').write(b''.join(d[i:i + 188] for i in range(0, len(d), n)))
+            pcr_ok(f, 6000000, skip=2000)  # exact only if not a single packet is missing
+            cc_ok(f)
+            fr, bad = decode_errors(f, 6, '-ss', '1')
+            check(fr > 120 and len(bad) <= 1, 'decoding', n, how, fr, bad)
+            pid = analyze(f)[2]
+            share[n, how] = int(pid[8191]['packets']) * n / len(d) if 8191 in pid else 0
+            if n == 204:
+                check_parity(d[:204 * 50])
+        check(min(share.values()) > 0.3 and max(share.values()) - min(share.values()) < 0.03, 'null packets', share)
+        for t in ('tcp', 'udp'):
+            s = e.status('inputs', 'back' + t)
+            check(s['sources'][0]['packet_size'] == 204 and s['cc_errors'] == 0, t, s['sources'], s['cc_errors'])
+            check(abs(s['bitrate'] - 6000000) < 200000, 'bit rate over ' + t, s['bitrate'])
+        return 'null packets: ' + ', '.join('%d %s %.0f %%' % (*k, v * 100) for k, v in share.items())
 
 
 @case

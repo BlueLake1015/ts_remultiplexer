@@ -265,6 +265,88 @@ def packets(path):
     return (d[i:i + 188] for i in range(0, len(d) - 187, 188))
 
 
+def check_parity(d):
+    """The Reed-Solomon parity of packets of 204 bytes, straight from the definition."""
+    check(len(d) >= 204 and len(d) % 204 == 0 and all(d[i] == 0x47 for i in range(0, len(d), 204)), 'framing')
+    ex, x = [], 1
+    for i in range(255):
+        ex.append(x)
+        x <<= 1
+        x ^= 0x11d if x & 256 else 0
+    lg = {v: i for i, v in enumerate(ex)}
+    for i in range(0, len(d), 204):
+        for root in range(16):
+            s = 0
+            for b in d[i:i + 204]:
+                s = (ex[(lg[s] + root) % 255] if s else 0) ^ b
+            check(s == 0, 'syndrome', i, root, s)
+
+
+def rtsp_read(url, secs):
+    """Plays an RTSP stream over TCP and returns the sequence numbers and the payload of its RTP packets, as they are."""
+    host, port = re.match(r'rtsp://([^:/]+):(\d+)', url).groups()
+    with socket.create_connection((host, int(port)), 10) as c:
+        f, seqs, data = c.makefile('rb'), [], []
+
+        def ask(n, method, uri, extra=''):
+            c.sendall(('%s %s RTSP/1.0\r\nCSeq: %d\r\n%s\r\n' % (method, uri, n, extra)).encode())
+            line, h = f.readline(), {}
+            for l in iter(f.readline, b'\r\n'):
+                check(l, 'RTSP: no answer to', method)
+                k, _, v = l.decode().partition(':')
+                h[k.lower()] = v.strip()
+            check(b' 200 ' in line, 'RTSP', method, line)
+            return h, f.read(int(h.get('content-length', 0))).decode()
+        h, sdp = ask(1, 'DESCRIBE', url, 'Accept: application/sdp\r\n')
+        track = re.findall(r'a=control:(\S+)', sdp)[-1]
+        base = h.get('content-base', url).rstrip('/')
+        h, _ = ask(2, 'SETUP', track if '://' in track else base + '/' + track, 'Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n')
+        ask(3, 'PLAY', base, 'Session: %s\r\n' % h['session'].split(';')[0])
+        end = time.time() + secs
+        while time.time() < end:
+            x = f.read(4)
+            check(len(x) == 4 and x[0] == 0x24, 'RTSP: interleaved data', x)
+            p = f.read(x[2] << 8 | x[3])
+            if x[1] == 0:
+                seqs.append(p[2] << 8 | p[3])
+                data.append(p[12:])
+    return seqs, b''.join(data)
+
+
+def rtsp_receive(port, secs):
+    """An RTSP server that lets one sender publish over TCP. Returns the same as rtsp_read."""
+    seqs, data = [], []
+    with socket.create_server(('127.0.0.1', port)) as srv:
+        srv.settimeout(20)
+        c = srv.accept()[0]
+    with c:
+        c.settimeout(10)
+        f, end = c.makefile('rb'), None
+        while end is None or time.time() < end:
+            x = f.read(1)
+            check(x, 'RTSP: the sender has left')
+            if x == b'$':
+                h = f.read(3)
+                p = f.read(h[1] << 8 | h[2])
+                if h[0] == 0:
+                    seqs.append(p[2] << 8 | p[3])
+                    data.append(p[12:])
+                continue
+            method, h = (x + f.readline()).split()[0], {}
+            for l in iter(f.readline, b'\r\n'):
+                k, _, v = l.decode().partition(':')
+                h[k.lower()] = v.strip()
+            f.read(int(h.get('content-length', 0)))
+            r = 'RTSP/1.0 200 OK\r\nCSeq: %s\r\nSession: 5\r\n' % h['cseq']
+            if method == b'SETUP':
+                check('TCP' in h['transport'], 'RTSP transport', h['transport'])
+                r += 'Transport: RTP/AVP/TCP;unicast;interleaved=0-1;mode=record\r\n'
+            c.sendall((r + '\r\n').encode())
+            if method == b'RECORD':
+                end = time.time() + secs
+    return seqs, b''.join(data)
+
+
 def cc_ok(path):
     o = tsp('-I', 'file', path, '-P', 'continuity', '-O', 'drop')
     check('missing' not in o and 'discont' not in o.lower(), 'continuity:', o)

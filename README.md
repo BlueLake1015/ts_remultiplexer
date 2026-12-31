@@ -116,7 +116,7 @@ place, add `-DCMAKE_PREFIX_PATH=...` to the first command.
 
 ```bash
 build/bin/tsr_unit                        # units, standard vectors, damaged data
-python3 tests/integration/run.py          # 25 tests with real streams; -l lists them
+python3 tests/integration/run.py          # 26 tests with real streams; -l lists them
 python3 tests/integration/load.py 20 csa2 # 128 inputs, 128 scrambled outputs
 python3 tests/integration/loop.py         # every protocol out and in, with the files that run.py has made
 ```

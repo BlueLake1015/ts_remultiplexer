@@ -113,7 +113,7 @@ static void rtsp_packets(sink *s, const uint8_t *d, const int64_t *t, int n)
 {
     net_sink *k = s->p;
     if (s->c->listen && !fan_viewers(k->f)) { k->g.n = 0; return; }
-    for (int i = 0; i < n; i++) if (ts_pid(d + (size_t)i * TS_SIZE) != PID_NULL || s->c->packet_size == 188) grams_put(&k->g, d + (size_t)i * TS_SIZE, t[i], s->c->rs);
+    for (int i = 0; i < n; i++) grams_put(&k->g, d + (size_t)i * TS_SIZE, t[i], s->c->rs);
 }
 static void rtsp_tick(sink *s, int64_t now) { net_sink *k = s->p; if (k->g.n && now - k->g.t0 > MS27(20)) grams_flush(&k->g); }
 
